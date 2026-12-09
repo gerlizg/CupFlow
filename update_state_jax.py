@@ -191,7 +191,7 @@ def _step(cfg: Cfg, state: State, voltage_difference: float):
 
     # right moves: internal vs last-column boundary
     mr_internal = (rnd_right[:, :-1] <= right_prob_matrix[:, :-1]) & (d > 1)
-    mr_last = (rnd_right[:, -1] <= right_prob_matrix[:, -1]) & (ions[:, -1] < (cfg.dim_x - 1))
+    mr_last = (rnd_right[:, -1] <= right_prob_matrix[:, -1]) & (ions[:, -1] < cfg.dim_x)
     move_right = jnp.concatenate([mr_internal, mr_last[:, None]], axis=1)
 
     # left moves: internal vs first-column boundary

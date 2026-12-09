@@ -1,5 +1,13 @@
 # CupFlow news
 
+## 2.0.1 (2026-12-09)
+
+### Fixes
+- Ions are now counted in the same zones that set their hop probabilities: zone *j* holds sites 20(*j*-1)+1 to 20*j*. Before, the count followed the `np.histogram` bins of version 1.0, so the first zone had sites 1-19 and the last one sites 180-200. At uniform density the space-charge term read this size difference as a real excess of ions and pushed them towards the first electrode.
+- An ion can now hop into the last site of the rail. Before, it could leave that site but never enter it, so the site emptied for good.
+- Together, these two effects left a device at zero voltage with about 1.2 percentage points too many ions in the first zone and 1.5 too few in the last one, instead of a uniform 30 %. With the fixes a uniform device stays uniform, and after a polarisation it returns to the uniform state. The change applies to all engines; `tests/check_devices.py` has a new check for it.
+- The figures of the paper were made with version 1.0. Their shapes and trends do not change; the relaxation curves now settle at exactly the uniform value.
+
 ## 2.0.0 (2026-12-09)
 
 ### New engines

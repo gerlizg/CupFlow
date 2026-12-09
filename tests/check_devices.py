@@ -11,6 +11,8 @@ Check the CupFlow engines against each other.
 3. 'bulk' (kmc_bulk.py) agrees with the mean of the 'numba' runs for
    relaxation, hysteresis and learning/forgetting.
 4. Speed of each engine at the size of the paper (4000 rails x 200 sites).
+5. At zero voltage a uniform device stays uniform, and after a 5 V
+   polarisation it returns to the uniform state (bulk and numba).
 """
 import os
 import sys
@@ -32,7 +34,7 @@ LX, NR, T, P0, F = 200, 60, 300.0, 0.095162582, 5e-5   # paper values (SI, Table
 def make_config(n_rails):
     """Configuration dictionary with the paper values for n_rails rails."""
     return dict(dimension_y=n_rails, ions_per_row=NR, dimension_x=LX,
-                vector_fractions_rho=np.arange(0, LX + 1, 20).astype(int),
+                vector_fractions_rho=np.arange(0, LX + 1, 20) + 0.5,
                 effective_voltage_difference_factor=F, Temperature=T,
                 overall_probability=P0)
 
@@ -178,11 +180,37 @@ def timings():
         print(f"4. {name:10s} {n / (time.perf_counter() - t):9.0f} steps/s")
 
 
+def check_uniform(tol=0.003):
+    """5. Occupancy of the ten zones, at zero voltage from a uniform start and
+    300 s after a 5 V, 4 s polarisation. Every zone must be within tol of
+    the mean occupancy NR / LX (bulk) or within tol plus the noise (numba).
+    Returns: True if the check passes."""
+    rest = np.zeros(300 * 625, np.float32)              # 300 s of 1.6 ms steps
+    pol = np.r_[np.full(250, 5.0, np.float32), rest]
+    mean = NR / LX
+    ok = True
+    for label, volts in (("0 V", rest), ("after 5 V", pol)):
+        rho, *_ = run_steps_bulk(uniform_rho(LX, NR), volts, LX, T, P0, F, 4000)
+        occ = rho[1:].reshape(10, -1).mean(1)
+        dev = np.abs(occ - mean).max()
+        ok &= dev < tol
+        print(f"5. bulk  {label:10s} largest zone deviation from {mean:.2f}: {dev:.4f}")
+    X, *_ = run_steps(initial_positions(4000, 3), rest[:20000], LX, T, P0, F, 3)
+    occ = np.bincount(((X - 1) // (LX // 10)).ravel(), minlength=10) / (4000 * LX / 10)
+    dev = np.abs(occ - mean).max()
+    noise = 3 * np.sqrt(mean * (1 - mean) / (4000 * LX / 10))
+    ok &= dev < tol + noise
+    print(f"5. numba 0 V        largest zone deviation from {mean:.2f}: {dev:.4f}"
+          f" (noise {noise:.4f})")
+    return bool(ok)
+
+
 if __name__ == "__main__":
     # compile the numba functions before timing anything
     run_steps(initial_positions(10, 0), np.zeros(2, np.float32), LX, T, P0, F, 0)
     run_steps_bulk(uniform_rho(LX, NR), np.zeros(2, np.float32), LX, T, P0, F, 10)
-    ok = [check_identical(), check_numba(), check_bulk(figure="--figure" in sys.argv)]
+    ok = [check_identical(), check_numba(), check_bulk(figure="--figure" in sys.argv),
+          check_uniform()]
     timings()
     print("All checks passed" if all(ok) else "Some checks FAILED")
     sys.exit(0 if all(ok) else 1)

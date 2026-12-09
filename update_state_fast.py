@@ -34,10 +34,9 @@ def update_state(config, voltage_difference, ions_occupancy_matrix):
     Lx = config['dimension_x']
     zone_width = Lx // 10
 
-    # Step 1: ions per zone. np.histogram bins are [0,20), [20,40), ...,
-    # [180,200] (last bin closed), so a position at x = Lx goes to zone 9.
-    hist_zone = X // zone_width
-    np.minimum(hist_zone, 9, out=hist_zone)
+    # Step 1: ions per zone; zone j holds sites j*w+1 .. (j+1)*w, the
+    # same zones as the hop probabilities of steps 6-7.
+    hist_zone = (X - 1) // zone_width
     number_of_ions = np.bincount(hist_zone.ravel(), minlength=10)
 
     # Steps 2-4: space-charge correction and hop probabilities (10 values).
@@ -52,19 +51,18 @@ def update_state(config, voltage_difference, ions_occupancy_matrix):
     random_n_left = np.random.rand(config['dimension_y'], config['ions_per_row'])
 
     # Steps 6-7: zone of each ion for the probabilities, ceil(X/20) - 1.
-    # This is (X - 1) // 20 for X >= 1 (not the same binning as step 1,
-    # kept as in the original code).
+    # This is (X - 1) // 20 for X >= 1, the zones of step 1.
     prob_zone = (X - 1) // zone_width
     right_prob_matrix = right_probability[0, :][prob_zone]
     left_prob_matrix = left_probability[0, :][prob_zone]
 
     # Steps 8-9: an ion moves if its random number passes and the
     # neighbouring site in that direction is free (gap > 1), using the
-    # positions before the step. The last ion stops at Lx - 1 and the
-    # first ion at 1, as in the original.
+    # positions before the step. The last ion stops at Lx and the
+    # first ion at 1.
     move_right = random_n_right <= right_prob_matrix
     move_right[:, :-1] &= (X[:, 1:] - X[:, :-1]) > 1
-    move_right[:, -1] &= X[:, -1] < Lx - 1
+    move_right[:, -1] &= X[:, -1] < Lx
 
     move_left = random_n_left <= left_prob_matrix
     move_left[:, 1:] &= (X[:, 1:] - X[:, :-1]) > 1

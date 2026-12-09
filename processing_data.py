@@ -144,7 +144,9 @@ def processing_data():
     config['number_rows_matrix_density'][0] = 0
     config['number_rows_matrix_density'][10] = config['number_rows_matrix_density'][10] - 1
     config['number_percents_for_density_analysis'] = 1 / config['rho_lit_factor']
-    config['vector_fractions_rho'] = np.arange(0, config['dimension_x'] + 1, config['rho_lit_factor'] * config['dimension_x']).astype(int)
+    # Zone edges 0.5, 20.5, ..., 200.5: zone j holds sites 20(j-1)+1 .. 20j,
+    # the same zones used for the hop probabilities.
+    config['vector_fractions_rho'] = np.arange(0, config['dimension_x'] + 1, config['rho_lit_factor'] * config['dimension_x']) + 0.5
     config['percents_names_for_results_summary'] = np.arange(config['rho_lit_factor'] * 100, 101, config['rho_lit_factor'] * 100).astype(int)
 
     return config, voltage_difference

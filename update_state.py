@@ -5,7 +5,7 @@ from apply_voltage_difference import apply_voltage_difference
 
 def update_state(config, voltage_difference, ions_occupancy_matrix):
     """
-    One time step of ion motion: reference implementation (version 1.0).
+    One time step of ion motion: reference implementation.
 
     This is the step used for the results of the paper. It is kept as the
     reference that update_state_fast.py is checked against; the program
@@ -64,11 +64,11 @@ def update_state(config, voltage_difference, ions_occupancy_matrix):
     left_diff = np.hstack([ions_occupancy_matrix[:, [0]], left_diff])
 
     # A hop needs a passing random number and a free site. The last ion
-    # stops at dimension_x - 1 and the first one at site 1.
+    # stops at dimension_x and the first one at site 1.
     move_right_conditions = (random_n_right <= right_prob_matrix) & (right_diff > 1)
     move_right_conditions[:, -1] = (
         (random_n_right[:, -1] <= right_prob_matrix[:, -1]) &
-        (ions_occupancy_matrix[:, -1] < config['dimension_x'] - 1)
+        (ions_occupancy_matrix[:, -1] < config['dimension_x'])
     )
     move_left_conditions = (random_n_left <= left_prob_matrix) & (left_diff > 1)
     move_left_conditions[:, 0] = (

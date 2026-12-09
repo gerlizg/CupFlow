@@ -18,7 +18,7 @@ def simulate_ions_occupancy(config, ions_occupancy_matrix, initial_state, voltag
         built by processing_data().
 
     The engine is chosen with config['device']:
-      'cpu'   NumPy, update_state_fast.py (same numbers as version 1.0);
+      'cpu'   NumPy, update_state_fast.py (same numbers as update_state.py);
       'numba' compiled loop on all CPU cores, kmc_numba.py (same statistics,
               different random numbers);
       'bulk'  occupation probabilities instead of ions, kmc_bulk.py

@@ -14,7 +14,7 @@ Please cite this paper if you use CupFlow.
 
 - **Faster on an ordinary computer.** A compiled engine (`device: numba`) runs on all CPU cores, about 30 times faster than version 1.0. A 300 s relaxation of the paper's device (4000 rails × 200 sites) takes about 1.5 minutes on a 12-core laptop instead of about 40.
 - **Bulk description** (`device: bulk`). As in the bulk mode of DAISY, the program can follow the average of the random draws instead of the draws themselves. It gives the noise-free curve in less than a second, whatever the number of rails.
-- **Same results.** The default `cpu` engine is about twice as fast as before and gives exactly the numbers of version 1.0. The other engines agree with it statistically (see [Checks](#checks)).
+- **Same physics.** The default `cpu` engine is about twice as fast as before and gives exactly the numbers of the reference step `update_state.py`. The other engines agree with it statistically (see [Checks](#checks)). Version 2.0.1 fixes the zones used to count the ions and the wall at the last site, so that a uniform device stays uniform at zero voltage (see `NEWS.md`).
 - **Ready to run.** The repository now includes an example configuration with the parameters of the paper, the measured relaxation data, a list of requirements and a script that checks all engines.
 
 The full list of changes is in [NEWS.md](NEWS.md).
@@ -70,7 +70,7 @@ The parameters of each experiment are listed, with their units, in `user_configu
 
 | `device` | What it does | Speed, 4000 rails × 200 sites (12-core laptop) | Results |
 |---|---|---|---|
-| `cpu` (default) | NumPy, `update_state_fast.py` | 90–170 steps/s | exactly those of version 1.0 |
+| `cpu` (default) | NumPy, `update_state_fast.py` | 90–170 steps/s | exactly those of `update_state.py` |
 | `numba` | compiled loop on all CPU cores, `kmc_numba.py` | 1400–2300 steps/s | same statistics as `cpu`; different random numbers, reproducible for a given `seed` on any number of cores |
 | `bulk` | occupation probability of each site instead of single ions, `kmc_bulk.py` | about 3 × 10⁵ steps/s, independent of the number of rails | the noise-free mean of the stochastic runs, within 1 % |
 | `gpu` | JAX on a GPU, `update_state_jax.py` | see the paper | same statistics as `cpu` |
@@ -90,9 +90,10 @@ python tests/check_devices.py --figure   # also redraws docs/bulk_vs_stochastic.
 
 The script checks that
 
-1. `cpu` gives exactly the same numbers as the reference step of version 1.0 (`update_state.py`) for the same random stream;
+1. `cpu` gives exactly the same numbers as the reference step (`update_state.py`) for the same random stream;
 2. `numba` has the same statistics as `cpu` during a relaxation;
 3. `bulk` follows the mean of `numba` runs within 2 % for relaxation, hysteresis and learning/forgetting;
+4. a uniform device stays uniform at zero voltage, and returns to the uniform state after a polarisation (`bulk` and `numba`);
 
 and it prints the speed of each engine on your computer.
 
@@ -104,7 +105,7 @@ and it prints the speed of each engine on your computer.
 | `processing_data.py` | reads the configuration, builds the time steps and the voltage protocols |
 | `initial_state.py` | random initial positions and the polarisation before a relaxation |
 | `simulate_ions_occupancy.py` | time loop, dispatches to the chosen engine |
-| `update_state.py` | reference step of version 1.0 |
+| `update_state.py` | reference step |
 | `update_state_fast.py` | `cpu` engine |
 | `kmc_numba.py` | `numba` engine |
 | `kmc_bulk.py` | `bulk` engine |
@@ -119,7 +120,7 @@ and it prints the speed of each engine on your computer.
 
 ## Model in brief
 
-- Each rail has `dimension_x` sites, 5 nm apart, across a 1000 nm active layer. The rail is divided into 10 zones.
+- Each rail has `dimension_x` sites, 5 nm apart, across a 1000 nm active layer. The rail is divided into 10 zones of equal length (sites 1-20, 21-40, ...).
 - The space charge in zone z is V_eff(z) = f (n(z−1) − n(z+1)), where n is the number of ions in a zone and f is `effective_voltage_difference_factor`. The net voltage is V − V_eff(z).
 - A hop across the voltage drop of one site costs ΔE = q V_net d_hop / t_device. With B = exp(−ΔE / k_B T) and the base probability P0 = 1 − e^(−0.1) per time step of τ/10, the hop probabilities are P← = P0 / (1 + B) and P→ = B P←. A positive voltage drives cations to the left electrode.
-- All ions move at the same time, using the positions at the start of the step. The first ion of a rail stops at site 1, and the last one at site `dimension_x` − 1.
+- All ions move at the same time, using the positions at the start of the step. The first ion of a rail stops at site 1, and the last one at site `dimension_x`.

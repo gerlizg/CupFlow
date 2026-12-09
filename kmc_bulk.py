@@ -16,7 +16,7 @@ left, and if both tests pass it stays, as in the stochastic code. So
     move right: a_R (1 - a_L),           move left: a_L (1 - a_R)
 
 with the same walls as the stochastic code: no ion moves below site 1 or
-above site dimension_x - 1. The space charge uses the expected number of
+above site dimension_x. The space charge uses the expected number of
 ions per zone, n_rails * sum(rho), so the number of rails still matters
 through the space-charge factor, but only as a number, not as a cost.
 
@@ -48,7 +48,7 @@ def run_steps_bulk(rho, voltages, dimension_x, temperature, p0, factor, n_rails)
     Returns:
         rho (ndarray): final occupation probabilities
         counts (float64, steps x 10): expected ions per zone before each step
-            (same bins as np.histogram in update_state.py)
+            (zone z holds sites z*w+1 .. (z+1)*w, as in the stochastic code)
         eff, net, p_right, p_left (float32, steps x 10): per-zone effective
             voltage (V), net voltage (V) and hop probabilities at each step
     """
@@ -65,11 +65,11 @@ def run_steps_bulk(rho, voltages, dimension_x, temperature, p0, factor, n_rails)
     new = np.zeros(dimension_x + 1)
 
     for step in range(n_steps):
-        # expected ions per zone (histogram bins, site dimension_x in zone 9)
+        # expected ions per zone, same zones as the hop probabilities
         for z in range(N_ZONES):
             counts[z] = 0.0
         for x in range(1, dimension_x + 1):
-            z = min(x // zone_width, N_ZONES - 1)
+            z = (x - 1) // zone_width
             counts[z] += rho[x] * n_rails
         for z in range(N_ZONES):
             counts_out[step, z] = counts[z]
@@ -78,9 +78,9 @@ def run_steps_bulk(rho, voltages, dimension_x, temperature, p0, factor, n_rails)
 
         # probability that an ion on site x moves right or left this step
         for x in range(1, dimension_x + 1):
-            zone = (x - 1) // zone_width  # probability zone, as in the original
+            zone = (x - 1) // zone_width
             a_r = 0.0
-            if x + 1 <= dimension_x - 1:
+            if x + 1 <= dimension_x:
                 a_r = p_right[step, zone] * (1.0 - rho[x + 1])
             a_l = 0.0
             if x - 1 >= 1:

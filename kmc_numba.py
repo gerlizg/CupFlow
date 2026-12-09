@@ -71,17 +71,14 @@ def _uniform(s, b):
 
 @njit(cache=True)
 def _count_zones(X, zone_width):
-    """Ions per zone with the np.histogram bins of the original code
-    ([0,w), ..., [9w, 10w], last bin closed).
+    """Ions per zone; zone z holds sites z*w+1 .. (z+1)*w, the zones of
+    the hop probabilities.
     Args: X (int32 rails x ions), zone_width (sites per zone).
     Returns: int64 array of length 10."""
     counts = np.zeros(N_ZONES, dtype=np.int64)
     for i in range(X.shape[0]):
         for j in range(X.shape[1]):
-            z = X[i, j] // zone_width
-            if z > N_ZONES - 1:
-                z = N_ZONES - 1
-            counts[z] += 1
+            counts[(X[i, j] - 1) // zone_width] += 1
     return counts
 
 
@@ -159,13 +156,13 @@ def run_steps(X, voltages, dimension_x, temperature, p0, factor, seed):
                     old[j] = X[i, j]
                 for j in range(n_ions):
                     x = old[j]
-                    zone = (x - 1) // zone_width  # ceil(x / w) - 1, as in the original
+                    zone = (x - 1) // zone_width
                     u_right = _uniform(rng, b)
                     u_left = _uniform(rng, b)
                     if j < n_ions - 1:
                         right_ok = old[j + 1] - x > 1
                     else:
-                        right_ok = x < dimension_x - 1
+                        right_ok = x < dimension_x
                     if j > 0:
                         left_ok = x - old[j - 1] > 1
                     else:
@@ -176,10 +173,7 @@ def run_steps(X, voltages, dimension_x, temperature, p0, factor, seed):
                     if left_ok and u_left <= pl[zone]:
                         new -= 1
                     X[i, j] = new
-                    hz = new // zone_width
-                    if hz > N_ZONES - 1:
-                        hz = N_ZONES - 1
-                    block_counts[b, hz] += 1
+                    block_counts[b, (new - 1) // zone_width] += 1
 
         for z in range(N_ZONES):
             counts[z] = 0
