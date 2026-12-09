@@ -1,0 +1,36 @@
+# CupFlow configuration. Values are those of the paper (SI, Table S1).
+# Run with:  python main.py user_configurations.yaml
+
+# ---------------- General ----------------
+simulation_type: 1          # 1: relaxation decay, 2: hysteresis, 3: learning/forgetting rate
+device: numba               # cpu, numba, bulk or gpu (see README)
+seed: 0                     # random seed
+save: 1                     # 1: save the simulated curves (xlsx) and the plot (png)
+
+ion_fraction: 30            # occupied sites (%)
+Temperature: 300            # K
+dimension_y: 4000           # number of rails
+dimension_x: 200            # sites per rail
+starting_mode: 100          # part of the rail filled at random at the start (%)
+relaxation_time: 0.016      # s; the time step is a tenth of it
+effective_voltage_difference_factor: 5.0e-5   # space-charge voltage per ion of difference (V)
+
+# ---------------- 1: Relaxation decay ----------------
+polarization_voltage_applied: 5   # V
+polarization_time: 5              # s
+constant_voltage: 0               # V, during the measurement
+total_time: 300                   # s
+
+# ---------------- 2: Hysteresis ----------------
+sweep_rate: 0.25            # V/s
+maximum_voltage_H: 1        # V
+minimum_voltage_H: 0        # V; 0 gives 0 -> max -> 0, otherwise 0 -> max -> min -> 0
+
+# ---------------- 3: Learning/forgetting rate ----------------
+maximum_voltage_STDP: 1     # V, pulse amplitude in the first phase
+minimum_voltage_STDP: -1    # V, pulse amplitude in the second phase
+time_maximum_pulses: 5      # s, length of the first phase
+time_minimum_pulses: 5      # s, length of the second phase
+baseline_pulse: 0           # V
+pulses_shape: 1             # 1: triangles (the only shape implemented)
+pulse_frequency: 10         # Hz

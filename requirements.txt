@@ -1,0 +1,9 @@
+numpy
+pandas
+openpyxl
+pyyaml
+matplotlib
+tqdm
+colorama
+numba        # for device: numba and device: bulk
+# jax[cuda]  # only for device: gpu

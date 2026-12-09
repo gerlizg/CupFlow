@@ -1,3 +1,11 @@
+"""
+GPU version of one CupFlow time step (JAX), selected with device: gpu.
+
+Same rules as update_state.py, compiled with jax.jit and run on the GPU.
+The random numbers come from JAX's own generator, so the results agree with
+the CPU versions statistically, not number by number. The program stops if
+JAX is not installed or no GPU is found.
+"""
 from typing import NamedTuple
 
 try:
@@ -87,13 +95,16 @@ def effective_voltage_jax(ions_density_per_step, effective_voltage_difference_fa
 # ---------------------------------------------------------------------------
 
 def _histogram_indices_like_numpy(x: jnp.ndarray, edges: jnp.ndarray) -> jnp.ndarray:
-    # idx = number of edges <= x, minus 1
+    """Bin index of each value with np.histogram's rules (last bin closed).
+    Args: x (values), edges (bin edges). Returns: int array of bin indices."""
     idx = jnp.searchsorted(edges, x, side='right') - 1
     num_bins = edges.size - 1
     idx = jnp.clip(idx, 0, num_bins - 1)
     return idx
 
 def _bincount_hist_from_edges(x: jnp.ndarray, edges: jnp.ndarray) -> jnp.ndarray:
+    """Histogram of x over the given edges, equal to np.histogram's counts.
+    Args: x (values), edges (bin edges). Returns: counts per bin."""
     idx = _histogram_indices_like_numpy(x, edges)  # 0..num_bins-1
     return jnp.bincount(idx, length=edges.size - 1)
 
@@ -103,6 +114,7 @@ def _bincount_hist_from_edges(x: jnp.ndarray, edges: jnp.ndarray) -> jnp.ndarray
 # ---------------------------------------------------------------------------
 
 class Cfg(NamedTuple):
+    """Parameters that do not change during a run (static for jax.jit)."""
     dim_x: int
     dim_y: int
     ions_per_row: int
@@ -112,7 +124,8 @@ class Cfg(NamedTuple):
     overall_probability: float
 
 class State(NamedTuple):
-    key: jnp.ndarray                    # PRNG key
+    """What changes from step to step: the random key and the ion positions."""
+    key: jnp.ndarray                   # PRNG key
     ions: jnp.ndarray                   # [dim_y, ions_per_row], int32 positions (1..dim_x)
 
 
@@ -121,6 +134,19 @@ class State(NamedTuple):
 # ---------------------------------------------------------------------------
 
 def _step(cfg: Cfg, state: State, voltage_difference: float):
+    """
+    One time step on the GPU, with the rules of update_state.py.
+
+    Args:
+        cfg (Cfg): static parameters
+        state (State): random key and ion positions
+        voltage_difference (float): applied voltage at this step (V)
+
+    Returns:
+        new_state (State): advanced key and new positions
+        outputs (tuple): ions per zone, effective voltage, net voltage, right
+            and left hop probabilities per zone, and the new positions
+    """
     key, k1, k2 = jax.random.split(state.key, 3)
     ions = state.ions  # int32, shape [Y, C]
 

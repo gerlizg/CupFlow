@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# outputs written by main.py
+density_of_ions_summary.xlsx
+Rd_*.xlsx
+H_sim_data.xlsx
+L-F_rate_sim_data_*.xlsx
+RD_rt_*.png
+H_rt_*.png
+L_F_rate_*.png

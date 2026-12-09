@@ -2,15 +2,31 @@ import yaml
 import numpy as np
 import argparse
 
+SIMULATION_TYPES = ["Relaxation decay", "Hysteresis", "Learning/forgetting rate"]
+PULSE_SHAPES = ["Triangules", "Rectangules"]
+
+# Base hop probability per time step, P0 = 1 - exp(-dt/tau) with dt = tau/10,
+# as in STOSS. The time step is a tenth of the relaxation time.
+OVERALL_PROBABILITY = 0.095162582
+TIME_STEPS_FACTOR = 10
+
+
 def processing_data():
     """
-    Reads simulation parameters from a YAML file, processes configurations,
-    and generates voltage profiles depending on the simulation type.
-    Returns:
-        config (dict): dictionary containing all simulation configurations
-        voltage_difference (numpy.ndarray): voltage profile array
-    """
+    Read the YAML configuration and build the simulation set-up.
 
+    The configuration file is the first command-line argument (default
+    user_configurations.yaml). Besides copying the parameters, this function
+    derives the number of ions per rail, the time step and the number of
+    steps, and builds the voltage profile of the hysteresis and
+    learning/forgetting experiments.
+
+    Returns:
+        config (dict): all simulation parameters, read and derived
+        voltage_difference (ndarray): applied voltage at each step (V);
+            empty for "Relaxation decay", whose constant voltages are set in
+            simulate_ions_occupancy()
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "config",
@@ -19,55 +35,42 @@ def processing_data():
         help="Path to configuration file (default: user_configurations.yaml)"
     )
     args = parser.parse_args()
-    config_filename = args.config
 
-    #-------------------------------------
-    # Reading experimental conditions from YAML
-    #-------------------------------------
-    with open(config_filename, 'r') as file:
+    with open(args.config, 'r') as file:
         config_data = yaml.safe_load(file)
 
-    #-------------------------------------
-    # GENERAL CONFIGURATIONS
-    #-------------------------------------
+    # ------------------------------------------------------------------
+    # General parameters
+    # ------------------------------------------------------------------
     config = {}
-    config['ion_fraction'] = config_data['ion_fraction']                      # Ion occupancy factor (%)
-    config['Temperature'] = config_data['Temperature']                        # Temperature in Kelvin
-    config['save'] = config_data['save']                                      # Save results or not
-    config['dimension_y'] = config_data['dimension_y']                        # Number of rows ("rails")
-    config['dimension_x'] = config_data['dimension_x']                        # Number of columns ("holes")
-    config['starting_mode'] = config_data['starting_mode'] / 100.0            # Initial ion occupancy distribution
-    config['relaxation_time'] = config_data['relaxation_time']                # Relaxation time (s)
-    config['effective_voltage_difference_factor'] = config_data['effective_voltage_difference_factor']
+    config['ion_fraction'] = config_data['ion_fraction']              # occupied sites (%)
+    config['Temperature'] = config_data['Temperature']                # K
+    config['save'] = config_data['save']                              # 1: save results and plots
+    config['dimension_y'] = config_data['dimension_y']                # number of rails
+    config['dimension_x'] = config_data['dimension_x']                # sites per rail
+    config['starting_mode'] = config_data['starting_mode'] / 100.0    # fraction of the rail filled at start
+    config['relaxation_time'] = config_data['relaxation_time']        # s
+    config['effective_voltage_difference_factor'] = config_data['effective_voltage_difference_factor']  # V per ion
     config['device'] = config_data.get('device', 'cpu')
     config['seed'] = config_data.get('seed', 0)
+    config['simulation_type'] = SIMULATION_TYPES[config_data['simulation_type'] - 1]
 
-    # Define available simulation types
-    simulation_type_list = ["Relaxation decay", "Hysteresis", "Learning/forgetting rate"]
-    config['simulation_type'] = simulation_type_list[config_data['simulation_type'] - 1]  # MATLAB indexing fix (1-based)
-
-    #-----------------------------------------------------------------
-    # Derived parameters
-    #-----------------------------------------------------------------
-    # Total number of ions in the device
     config['N_ions'] = config['ion_fraction'] * config['dimension_y'] * config['dimension_x'] / 100
-    # Ions per rail
     config['ions_per_row'] = round(config['N_ions'] / config['dimension_y'])
-    # Density analysis resolution factor
-    config['rho_lit_factor'] = 0.1
+    config['rho_lit_factor'] = 0.1   # zones are tenths of the rail
 
-    #-------------------------------------
-    # EXPERIMENTAL PARAMETERS
-    #-------------------------------------
+    # ------------------------------------------------------------------
+    # Parameters of each experiment
+    # ------------------------------------------------------------------
     voltage_difference = np.array([])
 
     if config['simulation_type'] == "Relaxation decay":
         config['constant_voltage'] = config_data['constant_voltage']
-#        config['maximum_voltage'] = config_data['maximum_voltage']
-#        config['minimum_voltage'] = config_data['minimum_voltage']
         config['polarization_time'] = config_data['polarization_time']
         config['polarization_voltage_applied'] = config_data['polarization_voltage_applied']
         config['total_time'] = config_data['total_time']
+        # Number of polarisation steps, kept as in version 1.0 (without the
+        # factor TIME_STEPS_FACTOR used for the measurement).
         config['total_steps_initial_polarization'] = int(config['polarization_time'] / config['relaxation_time'])
 
     elif config['simulation_type'] == "Hysteresis":
@@ -83,76 +86,60 @@ def processing_data():
         config['time_minimum_pulses'] = config_data['time_minimum_pulses']
         config['total_time'] = config['time_maximum_pulses'] + config['time_minimum_pulses']
         config['baseline_pulse'] = config_data['baseline_pulse']
-
-        pulse_shape_list = ["Triangules", "Rectangules"]
-        config['pulses_shape'] = pulse_shape_list[config_data['pulses_shape'] - 1]  # MATLAB indexing fix
+        config['pulses_shape'] = PULSE_SHAPES[config_data['pulses_shape'] - 1]  # only triangles are implemented
         config['pulse_frequency'] = config_data['pulse_frequency']
 
-    #-----------------------------------------------------------------
-    # Time and probability setup
-    #-----------------------------------------------------------------
-    config['overall_probability'] = 0.095162582     # From Taylor expansion (as in STOSS)
-    time_steps_factor = 10
-    config['step_length'] = config['relaxation_time'] / time_steps_factor
-    config['total_steps'] = round(config['total_time'] / config['relaxation_time']) * time_steps_factor
-
+    # ------------------------------------------------------------------
+    # Time step and number of steps
+    # ------------------------------------------------------------------
+    config['overall_probability'] = OVERALL_PROBABILITY
+    config['step_length'] = config['relaxation_time'] / TIME_STEPS_FACTOR
+    config['total_steps'] = round(config['total_time'] / config['relaxation_time']) * TIME_STEPS_FACTOR
     print(f"Total steps for the simulation: {config['total_steps']}")
-
     config['time_vector'] = np.arange(config['total_steps']) * config['step_length']
 
-    #-----------------------------------------------------------------
-    # Hysteresis voltage profile
-    #-----------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # Hysteresis: 0 -> max -> min -> 0, or 0 -> max -> 0 if min = 0
+    # ------------------------------------------------------------------
     if config['simulation_type'] == "Hysteresis":
         if config['minimum_voltage'] != 0:
             config['index_starting_plotting_point'] = round(config['total_steps'] / 4)
-            time_step_EF = config['maximum_voltage'] / config['index_starting_plotting_point']
-
-            B_first = np.arange(0, config['maximum_voltage'] + time_step_EF, time_step_EF)
-            B_middle = np.arange(config['maximum_voltage'], config['minimum_voltage'] - time_step_EF, -time_step_EF)
-            B_final = np.arange(config['minimum_voltage'], 0 + time_step_EF, time_step_EF)
-            voltage_difference = np.concatenate([B_first, B_middle[1:], B_final[1:]])
-
+            dv = config['maximum_voltage'] / config['index_starting_plotting_point']
+            up = np.arange(0, config['maximum_voltage'] + dv, dv)
+            down = np.arange(config['maximum_voltage'], config['minimum_voltage'] - dv, -dv)
+            back = np.arange(config['minimum_voltage'], 0 + dv, dv)
+            voltage_difference = np.concatenate([up, down[1:], back[1:]])
         else:
             config['index_starting_plotting_point'] = round(config['total_steps'] / 2)
-            time_step_EF = config['maximum_voltage'] / config['index_starting_plotting_point']
-
-            B_first = np.arange(0, config['maximum_voltage'] + time_step_EF, time_step_EF)
-            B_final = np.flip(B_first[1:-1])
-            voltage_difference = np.concatenate([B_first, B_final])
+            dv = config['maximum_voltage'] / config['index_starting_plotting_point']
+            up = np.arange(0, config['maximum_voltage'] + dv, dv)
+            voltage_difference = np.concatenate([up, np.flip(up[1:-1])])
 
         config['total_steps'] = len(voltage_difference)
         config['total_time'] = config['step_length'] * config['total_steps']
         config['index_starting_plotting_point'] = 1
 
-    #-----------------------------------------------------------------
-    # Learning/forgetting rate voltage profile
-    #-----------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # Learning/forgetting: triangular pulses of amplitude maximum_voltage
+    # during time_maximum_pulses, then of amplitude minimum_voltage
+    # ------------------------------------------------------------------
     if config['simulation_type'] == "Learning/forgetting rate":
         pulse_period = 1 / config['pulse_frequency']
         half_period = pulse_period / 2
 
         t_mod = np.mod(config['time_vector'], pulse_period)
-        voltage_difference = np.zeros_like(config['time_vector'])
+        triangle = np.where(t_mod < half_period,
+                            t_mod / half_period,
+                            (pulse_period - t_mod) / half_period)
 
-        # Rising part of triangle
-        rising = t_mod < half_period
-        voltage_difference[rising] = t_mod[rising] / half_period
-        # Falling part
-        voltage_difference[~rising] = (pulse_period - t_mod[~rising]) / half_period
+        first_phase = config['time_vector'] < config['time_maximum_pulses']
+        voltage_difference = np.where(first_phase,
+                                      triangle * config['maximum_voltage'],
+                                      triangle * config['minimum_voltage'])
 
-        # Apply scaling according to phase
-        voltage_scaled = np.zeros_like(config['time_vector'])
-        first_s = config['time_vector'] < config['time_maximum_pulses']
-        last_s = config['time_vector'] >= config['time_minimum_pulses']
-
-        voltage_scaled[first_s] = voltage_difference[first_s] * config['maximum_voltage']
-        voltage_scaled[last_s] = voltage_difference[last_s] * config['minimum_voltage']
-        voltage_difference = voltage_scaled
-
-    #-----------------------------------------------------------------
-    # For density calculation
-    #-----------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # Output summary: ten evenly spaced steps and the zone edges
+    # ------------------------------------------------------------------
     config['number_rows_matrix_density'] = np.arange(0, config['total_steps'] + config['total_steps'] / 10, config['total_steps'] / 10)
     config['number_rows_matrix_density'][0] = 0
     config['number_rows_matrix_density'][10] = config['number_rows_matrix_density'][10] - 1

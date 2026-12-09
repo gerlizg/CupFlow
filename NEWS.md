@@ -1,0 +1,27 @@
+# CupFlow news
+
+## 2.0.0 (2026-12-09)
+
+### New engines
+- `device: numba` (`kmc_numba.py`): the whole time loop runs as compiled code on all CPU cores, with each rail updated in a single pass. About 30 times faster than version 1.0 on a 12-core laptop. Each block of rails has its own random stream (xoshiro256**), so a given `seed` gives the same result on any number of cores. The random numbers differ from NumPy's, so results agree with the `cpu` engine statistically, not number by number.
+- `device: bulk` (`kmc_bulk.py`): bulk (mean-field) description, the analogue of the bulk mode of DAISY. It follows the occupation probability of each site instead of single ions, so its cost does not depend on the number of rails and the result has no noise. It stays within 1 % of the mean of the stochastic runs for relaxation, hysteresis and learning/forgetting.
+
+### Faster default engine
+- `device: cpu` now uses `update_state_fast.py`, about twice as fast as before and identical, number by number, to version 1.0. Ions are counted per zone with `np.bincount` instead of `np.histogram`, zones are computed with integer arithmetic, and the neighbour gaps are compared in place. `update_state.py` is kept as the reference step.
+
+### Ready to run
+- `user_configurations.yaml`: example configuration with the parameters of the paper (SI, Table S1).
+- `delaytime_curves_data.csv`: measured relaxation data (device NM_V146, SI Table S3), needed by the relaxation experiment. It is read from the working folder or, if absent there, from the program folder.
+- `requirements.txt` and `.gitignore`.
+- `tests/check_devices.py`: checks the engines against each other and times them.
+
+### Clean-up
+- Every function documented: purpose, arguments with units, return values.
+- Physical constants named in one place (`apply_voltage_difference.py`) and shared by all engines.
+- Learning/forgetting: the second phase now starts at `time_maximum_pulses`. Before, it started at `time_minimum_pulses`, which gives the same protocol only when both are equal, as in the paper.
+- Plots: English labels; the conductance is labelled in arbitrary units (it is a fraction of ions); hysteresis legend "forward"/"backward"; unused plotting branch removed.
+- Results summary keeps the times as decimals (they were truncated to integers).
+
+## 1.0 (2025-11-10)
+
+Version used in the paper: G. M. Gutiérrez-Finol, K. Zinovjev, A. Gaita-Ariño and S. Cardona-Serra, Mater. Chem. Front. 10, 1437–1445 (2026), doi:10.1039/d5qm00811e.
