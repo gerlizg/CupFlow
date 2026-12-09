@@ -62,7 +62,7 @@ def run_python(update, X, voltages, config, seed):
 
 def protocols(tau=0.016):
     """Voltage at each step for the three experiments, plus their time step (s)."""
-    n_pol = int(4 / tau)
+    n_pol = round(4 / tau) * 10                   # 4 s in steps of tau/10
     relax = np.r_[np.full(n_pol, 5.0), np.zeros(10000)].astype(np.float32)
     up = np.linspace(0, 1, 1251)
     hyst = np.r_[up, up[1:-1][::-1]].astype(np.float32)
@@ -186,7 +186,7 @@ def check_uniform(tol=0.003):
     the mean occupancy NR / LX (bulk) or within tol plus the noise (numba).
     Returns: True if the check passes."""
     rest = np.zeros(300 * 625, np.float32)              # 300 s of 1.6 ms steps
-    pol = np.r_[np.full(250, 5.0, np.float32), rest]
+    pol = np.r_[np.full(2500, 5.0, np.float32), rest]   # 4 s at 5 V
     mean = NR / LX
     ok = True
     for label, volts in (("0 V", rest), ("after 5 V", pol)):

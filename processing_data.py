@@ -69,9 +69,11 @@ def processing_data():
         config['polarization_time'] = config_data['polarization_time']
         config['polarization_voltage_applied'] = config_data['polarization_voltage_applied']
         config['total_time'] = config_data['total_time']
-        # Number of polarisation steps, kept as in version 1.0 (without the
-        # factor TIME_STEPS_FACTOR used for the measurement).
-        config['total_steps_initial_polarization'] = int(config['polarization_time'] / config['relaxation_time'])
+        # Number of polarisation steps: steps of relaxation_time / 10, as in
+        # the rest of the run, so the polarisation lasts polarization_time.
+        # (Before 2.0.2 the factor TIME_STEPS_FACTOR was missing here and the
+        # polarisation lasted a tenth of polarization_time.)
+        config['total_steps_initial_polarization'] = round(config['polarization_time'] / config['relaxation_time']) * TIME_STEPS_FACTOR
 
     elif config['simulation_type'] == "Hysteresis":
         config['sweep_rate'] = config_data['sweep_rate']

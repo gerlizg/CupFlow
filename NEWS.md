@@ -1,5 +1,12 @@
 # CupFlow news
 
+## 2.0.2 (2026-12-09)
+
+### Fix
+- The polarisation of the relaxation experiment now lasts `polarization_time`. It used to run `polarization_time / relaxation_time` steps, without the factor 10 of the rest of the simulation, while each step lasts a tenth of the relaxation time; a polarisation of 4 s therefore lasted 0.4 s. It now runs `10 * polarization_time / relaxation_time` steps.
+- With the parameters of the paper this changes the relaxation results. At 5 V for 4 s the first zone fills completely, so it holds a third of the ions instead of 13.6 %, and stronger or longer polarisations no longer raise the signal but make it last longer: the time to lose half of the excess grows from about 3 s (2.5 V) to 9 s (10 V, or 5 V for 8 s). Before, it was about 2.7 s for every polarisation. The shape of the simulated decay is also slightly closer to the measured one. Hysteresis and learning/forgetting have no polarisation step and do not change.
+- The figures of the paper were made with version 1.0 and the shorter polarisation.
+
 ## 2.0.1 (2026-12-09)
 
 ### Fixes
