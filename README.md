@@ -2,7 +2,7 @@
 
 A scalable kinetic Monte Carlo platform for simulating charge transport and ion-driven dynamics in soft-matter and polymer systems. Modular, flexible, and optimized for large-scale studies, with tools for analyzing relaxation, nonlinear response, and transport pathways.
 
-CupFlow follows mobile ions hopping between sites ("cups") along one-dimensional rails that join the two electrodes of a device. At every time step each ion tries to hop to the next site on either side, with probabilities set by the voltage it feels and by the temperature, and moves only if that site is free. The ions that pile up near the electrodes oppose the applied field (space charge), and the current is read from the fraction of ions next to an electrode. With this single mechanism the program reproduces three behaviours of polymer-based memristive devices: the relaxation of the current after the bias is removed, the current–voltage hysteresis, and the potentiation and depression under repeated pulses.
+CupFlow follows mobile ions hopping between sites ("cups") along one-dimensional rails that join the two electrodes of a device. At every time step each ion draws one random number that decides whether it tries to hop to the next site on the right, on the left, or stays, with probabilities set by the voltage it feels and by the temperature, and it moves only if that site is free. The ions that pile up near the electrodes oppose the applied field (space charge), and the current is read from the fraction of ions next to an electrode. With this single mechanism the program reproduces three behaviours of polymer-based memristive devices: the relaxation of the current after the bias is removed, the current–voltage hysteresis, and the potentiation and depression under repeated pulses.
 
 The method and its validation against experiments are described in
 
@@ -77,7 +77,7 @@ The parameters of each experiment are listed, with their units, in `user_configu
 
 A 300 s relaxation with τ = 16 ms has 187 500 steps.
 
-**When to use `bulk`.** The bulk description is the analogue of the bulk mode of DAISY. Instead of following each ion, it keeps the probability ρ(x) that site x of a rail is occupied. Since all rails behave in the same way on average, one array of `dimension_x` numbers describes the whole device. At each step, an ion on site x hops to the right with probability p→ (1 − ρ(x+1)) and to the left with probability p← (1 − ρ(x−1)), where p→ and p← are the hop probabilities of its zone, and it stays if both hops pass, as in the stochastic engines. The number of rails still enters through the space charge, but it no longer affects the cost. Two things are lost. The curve has no noise, so the stochastic engines are still needed whenever the fluctuations matter, for instance to study the convergence with the number of rails. And neighbouring sites are treated as independent (mean field), which leaves a small systematic difference, below 1 % of the signal for the three experiments of the paper:
+**When to use `bulk`.** The bulk description is the analogue of the bulk mode of DAISY. Instead of following each ion, it keeps the probability ρ(x) that site x of a rail is occupied. Since all rails behave in the same way on average, one array of `dimension_x` numbers describes the whole device. At each step, an ion on site x hops to the right with probability p→ (1 − ρ(x+1)) and to the left with probability p← (1 − ρ(x−1)), where p→ and p← are the hop probabilities of its zone, as in the stochastic engines. The number of rails still enters through the space charge, but it no longer affects the cost. Two things are lost. The curve has no noise, so the stochastic engines are still needed whenever the fluctuations matter, for instance to study the convergence with the number of rails. And neighbouring sites are treated as independent (mean field), which leaves a small systematic difference, below 1 % of the signal for the three experiments of the paper:
 
 ![Bulk and stochastic simulations of the three experiments](docs/bulk_vs_stochastic.png)
 
@@ -94,6 +94,7 @@ The script checks that
 2. `numba` has the same statistics as `cpu` during a relaxation;
 3. `bulk` follows the mean of `numba` runs within 2 % for relaxation, hysteresis and learning/forgetting;
 4. a uniform device stays uniform at zero voltage, and returns to the uniform state after a polarisation (`bulk` and `numba`);
+5. no two ions ever share a site, and all stay on the rail (`cpu` and `numba`);
 
 and it prints the speed of each engine on your computer.
 
@@ -123,4 +124,4 @@ and it prints the speed of each engine on your computer.
 - Each rail has `dimension_x` sites spanning the 209 nm active layer, so neighbouring sites are 209 nm / `dimension_x` apart (about 1.05 nm for 200 sites) and the voltage across one hop is the device voltage divided by `dimension_x`. The rail is divided into 10 zones of equal length (sites 1-20, 21-40, ...).
 - The space charge in zone z is V_eff(z) = f (n(z−1) − n(z+1)), where n is the number of ions in a zone and f is `effective_voltage_difference_factor`. The net voltage is V − V_eff(z).
 - A hop across the voltage drop of one site costs ΔE = q V_net d_hop / t_device. With B = exp(−ΔE / k_B T) and the base probability P0 = 1 − e^(−0.1) per time step of τ/10, the hop probabilities are P← = P0 / (1 + B) and P→ = B P←. A positive voltage drives cations to the left electrode.
-- All ions move at the same time, using the positions at the start of the step. The first ion of a rail stops at site 1, and the last one at site `dimension_x`.
+- Each ion draws one random number r per step: it tries to hop right if r ≤ P→, left if P→ < r ≤ P→ + P←, and otherwise stays. The ions of a rail move in two half-steps, those with even index and those with odd index, in a random order, so neighbours never move at the same time and no two ions share a site. The first ion of a rail stops at site 1, and the last one at site `dimension_x`.

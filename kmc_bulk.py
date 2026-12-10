@@ -7,13 +7,13 @@ statistically the same, so one array of dimension_x numbers describes the
 whole device, and the cost does not depend on the number of rails.
 
 Each step replaces the random draws of update_state.py by their average.
-An ion on site x passes its right test with probability p_right(zone) and
+An ion on site x chooses to hop right with probability p_right(zone) and
 finds the next site free with probability 1 - rho[x+1] (mean-field
-assumption: neighbouring sites are uncorrelated). It also tries to hop
-left, and if both tests pass it stays, as in the stochastic code. So
+assumption: neighbouring sites are uncorrelated); likewise to the left.
+Since each ion draws a single random number, the two choices exclude
+each other, so
 
-    a_R[x] = p_right * (1 - rho[x+1]),   a_L[x] = p_left * (1 - rho[x-1])
-    move right: a_R (1 - a_L),           move left: a_L (1 - a_R)
+    move right: p_right * (1 - rho[x+1]),   move left: p_left * (1 - rho[x-1])
 
 with the same walls as the stochastic code: no ion moves below site 1 or
 above site dimension_x. The space charge uses the expected number of
@@ -85,8 +85,8 @@ def run_steps_bulk(rho, voltages, dimension_x, temperature, p0, factor, n_rails)
             a_l = 0.0
             if x - 1 >= 1:
                 a_l = p_left[step, zone] * (1.0 - rho[x - 1])
-            move_r[x] = a_r * (1.0 - a_l)
-            move_l[x] = a_l * (1.0 - a_r)
+            move_r[x] = a_r
+            move_l[x] = a_l
 
         # flux balance: what stays, plus what arrives from both neighbours
         for x in range(1, dimension_x + 1):

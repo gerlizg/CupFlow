@@ -7,14 +7,18 @@ def update_state(config, voltage_difference, ions_occupancy_matrix):
     """
     One time step of ion motion: reference implementation.
 
-    This is the step used for the results of the paper. It is kept as the
-    reference that update_state_fast.py is checked against; the program
-    itself now uses update_state_fast.py, which gives identical numbers.
+    Kept as the readable reference that update_state_fast.py is checked
+    against; the program itself uses update_state_fast.py, which gives
+    identical numbers. The step of the paper is that of version 1.0.
 
-    Every ion tries one hop to the right and one to the left, each with the
-    probability of its zone, and moves only if the neighbouring site in
-    that direction was free at the start of the step. If both tries pass
-    the ion stays where it is.
+    Each ion draws one random number r per step: it tries to hop right if
+    r <= p_right, left if p_right < r <= p_right + p_left, and otherwise
+    stays. A hop succeeds only if the target site is free. The ions of a
+    rail are updated in two half-steps, those with even index and those
+    with odd index, in an order drawn at random each step; neighbours never
+    move in the same half-step, so two ions can never land on the same
+    site. (Up to version 2.0.3 each ion made two independent tries, one in
+    each direction, from the positions at the start of the step.)
 
     Args:
         config (dict): simulation configuration from `processing_data`
@@ -43,10 +47,6 @@ def update_state(config, voltage_difference, ions_occupancy_matrix):
     right_probability, left_probability = apply_voltage_difference(
         config, net_voltage_difference)
 
-    # One random number per ion and direction
-    random_n_right = np.random.rand(config['dimension_y'], config['ions_per_row'])
-    random_n_left = np.random.rand(config['dimension_y'], config['ions_per_row'])
-
     # Zone of each ion (1..10) and its hop probabilities
     column_zones = np.ceil(
         ions_occupancy_matrix.astype(float) / (config['dimension_x'] / 10)
@@ -54,30 +54,30 @@ def update_state(config, voltage_difference, ions_occupancy_matrix):
     right_prob_matrix = right_probability[0, :][column_zones - 1]
     left_prob_matrix = left_probability[0, :][column_zones - 1]
 
-    # Distance to the next ion on each side
-    right_diff = np.diff(ions_occupancy_matrix, axis=1)
-    right_diff = np.hstack([
-        right_diff,
-        (config['dimension_x'] + 1 - ions_occupancy_matrix[:, -1][:, np.newaxis])
-    ])
-    left_diff = np.diff(ions_occupancy_matrix, axis=1)
-    left_diff = np.hstack([ions_occupancy_matrix[:, [0]], left_diff])
+    X = np.asarray(ions_occupancy_matrix, dtype=np.int32)
+    # One random number per ion: right if r <= p_right, left if
+    # p_right < r <= p_right + p_left, otherwise stay. Then a random order
+    # for the two half-steps (even-index ions first or odd-index first).
+    r = np.random.rand(config['dimension_y'], config['ions_per_row'])
+    first = 0 if np.random.rand() < 0.5 else 1
+    go_right = r <= right_prob_matrix
+    go_left = ~go_right & (r <= right_prob_matrix + left_prob_matrix)
 
-    # A hop needs a passing random number and a free site. The last ion
-    # stops at dimension_x and the first one at site 1.
-    move_right_conditions = (random_n_right <= right_prob_matrix) & (right_diff > 1)
-    move_right_conditions[:, -1] = (
-        (random_n_right[:, -1] <= right_prob_matrix[:, -1]) &
-        (ions_occupancy_matrix[:, -1] < config['dimension_x'])
-    )
-    move_left_conditions = (random_n_left <= left_prob_matrix) & (left_diff > 1)
-    move_left_conditions[:, 0] = (
-        (random_n_left[:, 0] <= left_prob_matrix[:, 0]) &
-        (ions_occupancy_matrix[:, 0] > 1)
-    )
-
-    ions_occupancy_matrix = ions_occupancy_matrix + move_right_conditions.astype(np.int32)
-    ions_occupancy_matrix = ions_occupancy_matrix - move_left_conditions.astype(np.int32)
+    # Two half-steps; in each, only ions of one parity move, and the free
+    # sites are checked on the current positions. The last ion stops at
+    # dimension_x and the first one at site 1.
+    columns = np.arange(config['ions_per_row'])
+    for parity in (first, 1 - first):
+        moving = (columns % 2) == parity
+        right_free = np.empty(X.shape, dtype=bool)
+        right_free[:, :-1] = (X[:, 1:] - X[:, :-1]) > 1
+        right_free[:, -1] = X[:, -1] < config['dimension_x']
+        left_free = np.empty(X.shape, dtype=bool)
+        left_free[:, 1:] = (X[:, 1:] - X[:, :-1]) > 1
+        left_free[:, 0] = X[:, 0] > 1
+        X = (X + (go_right & right_free & moving).astype(np.int32)
+             - (go_left & left_free & moving).astype(np.int32))
+    ions_occupancy_matrix = X
 
     return (number_of_ions, effective_voltage_difference, net_voltage_difference,
             right_probability, left_probability, ions_occupancy_matrix)

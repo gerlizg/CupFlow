@@ -13,6 +13,8 @@ Check the CupFlow engines against each other.
 4. Speed of each engine at the size of the paper (4000 rails x 200 sites).
 5. At zero voltage a uniform device stays uniform, and after a 5 V
    polarisation it returns to the uniform state (bulk and numba).
+6. Exclusion: no two ions ever share a site, and all stay in 1..LX
+   ('cpu' and 'numba', checked at every step of a polarisation and decay).
 """
 import os
 import sys
@@ -205,12 +207,35 @@ def check_uniform(tol=0.003):
     return bool(ok)
 
 
+
+def check_exclusion():
+    """6. No two ions on the same site and all ions in 1..LX, at every step
+    of a 5 V polarisation and the decay after it ('cpu' and 'numba').
+    Returns: True if the check passes."""
+    def valid(X):
+        return bool(np.all(np.diff(X, axis=1) > 0) and X.min() >= 1 and X.max() <= LX)
+    config = make_config(500)
+    np.random.seed(11)
+    X = initial_positions(500, 11)
+    ok_cpu = True
+    for v in np.r_[np.full(500, 5.0), np.zeros(500), np.full(500, -5.0)]:
+        X = update_fast(config, v, X)[5]
+        ok_cpu &= valid(X)
+    X = initial_positions(4000, 12)
+    ok_numba = True
+    for k, v in enumerate((5.0, 5.0, 0.0, 0.0, -5.0, 0.0)):
+        X, *_ = run_steps(X, np.full(500, v, np.float32), LX, T, P0, F, 50 + k)
+        ok_numba &= valid(X)
+    print(f"6. exclusion: cpu every step {ok_cpu}, numba every 500 steps {ok_numba}")
+    return bool(ok_cpu and ok_numba)
+
+
 if __name__ == "__main__":
     # compile the numba functions before timing anything
     run_steps(initial_positions(10, 0), np.zeros(2, np.float32), LX, T, P0, F, 0)
     run_steps_bulk(uniform_rho(LX, NR), np.zeros(2, np.float32), LX, T, P0, F, 10)
     ok = [check_identical(), check_numba(), check_bulk(figure="--figure" in sys.argv),
-          check_uniform()]
+          check_uniform(), check_exclusion()]
     timings()
     print("All checks passed" if all(ok) else "Some checks FAILED")
     sys.exit(0 if all(ok) else 1)

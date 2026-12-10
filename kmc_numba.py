@@ -4,7 +4,9 @@ Compiled CPU version of the CupFlow time loop (Numba).
 The physics is the same as update_state.py: per step, count ions in 10
 zones, apply the space-charge correction, turn the net voltage into
 left/right hop probabilities, and let every ion try one right and one left
-hop with exclusion, using the positions from the start of the step.
+hop. Each ion draws one random number per step (right, left or stay) and
+the ions of a rail move in two half-steps, even and odd index, in a
+random order, so two ions never land on the same site.
 
 What changes is how the work is done:
   - the whole time loop runs in compiled code (no Python per step);
@@ -153,30 +155,33 @@ def run_steps(X, voltages, dimension_x, temperature, p0, factor, seed):
         for b in prange(N_BLOCKS):
             for z in range(N_ZONES):
                 block_counts[b, z] = 0
-            old = np.empty(n_ions, dtype=np.int32)
+            u = np.empty(n_ions)
             for i in range(b * rails_per_block, min((b + 1) * rails_per_block, n_rails)):
+                # one random number per ion, then the order of the halves
                 for j in range(n_ions):
-                    old[j] = X[i, j]
+                    u[j] = _uniform(rng, b)
+                first = 0 if _uniform(rng, b) < 0.5 else 1
+                for half in range(2):
+                    parity = first if half == 0 else 1 - first
+                    for j in range(parity, n_ions, 2):
+                        x = X[i, j]
+                        zone = (x - 1) // zone_width
+                        if u[j] <= pr[zone]:
+                            if j < n_ions - 1:
+                                free = X[i, j + 1] - x > 1
+                            else:
+                                free = x < dimension_x
+                            if free:
+                                X[i, j] = x + 1
+                        elif u[j] <= pr[zone] + pl[zone]:
+                            if j > 0:
+                                free = x - X[i, j - 1] > 1
+                            else:
+                                free = x > 1
+                            if free:
+                                X[i, j] = x - 1
                 for j in range(n_ions):
-                    x = old[j]
-                    zone = (x - 1) // zone_width
-                    u_right = _uniform(rng, b)
-                    u_left = _uniform(rng, b)
-                    if j < n_ions - 1:
-                        right_ok = old[j + 1] - x > 1
-                    else:
-                        right_ok = x < dimension_x
-                    if j > 0:
-                        left_ok = x - old[j - 1] > 1
-                    else:
-                        left_ok = x > 1
-                    new = x
-                    if right_ok and u_right <= pr[zone]:
-                        new += 1
-                    if left_ok and u_left <= pl[zone]:
-                        new -= 1
-                    X[i, j] = new
-                    block_counts[b, (new - 1) // zone_width] += 1
+                    block_counts[b, (X[i, j] - 1) // zone_width] += 1
 
         for z in range(N_ZONES):
             counts[z] = 0

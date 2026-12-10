@@ -1,5 +1,16 @@
 # CupFlow news
 
+## 2.1.0 (2026-12-10)
+
+### Changes to the model
+- Each ion now draws a single random number per step: it tries to hop right if `r <= P_right`, left if `P_right < r <= P_right + P_left`, and otherwise stays. A hop succeeds only if the target site is free. Before, each ion made two independent tries, one in each direction, and stayed if both passed. The new rule follows the hop probabilities exactly (total hop probability `P0`, split in the Boltzmann ratio), as in STOSS and kMC4eMCHA.
+- The ions of a rail are moved in two half-steps, first those with even index and then those with odd index, or the reverse (drawn at random each step). Neighbouring ions never move at the same time, so two ions can no longer land on the same site. Before, the free sites were checked on the positions at the start of the step, so two ions two sites apart could both move into the site between them; about 0.6 % of the pairs of neighbouring ions shared a site at any time.
+- The bulk engine follows the new rule: an ion moves right with probability `P_right (1 - rho(x+1))` and left with `P_left (1 - rho(x-1))`.
+- The results barely change: the bulk curves of the paper's three experiments move by less than 0.2 % of the signal, and the stochastic ones by about their noise.
+
+### Tests
+- New check 6: no two ions ever share a site, and all stay on the rail (`cpu` and `numba`).
+
 ## 2.0.3 (2026-12-10)
 
 ### Changes

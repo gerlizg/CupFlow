@@ -182,26 +182,26 @@ def _step(cfg: Cfg, state: State, voltage_difference: float):
     right_prob_matrix = jnp.take(rp, zone_idx)  # [Y, C]
     left_prob_matrix  = jnp.take(lp, zone_idx)  # [Y, C]
 
-    # 6) RNG
-    rnd_right = jax.random.uniform(k1, shape=(cfg.dim_y, cfg.ions_per_row))
-    rnd_left  = jax.random.uniform(k2, shape=(cfg.dim_y, cfg.ions_per_row))
+    # 6) RNG: one number per ion (right, left or stay) and the order of
+    #    the two half-steps (even-index ions first or odd-index first)
+    rnd = jax.random.uniform(k1, shape=(cfg.dim_y, cfg.ions_per_row))
+    first = (jax.random.uniform(k2) >= 0.5).astype(jnp.int32)
+    go_right = rnd <= right_prob_matrix
+    go_left = (~go_right) & (rnd <= right_prob_matrix + left_prob_matrix)
+    parity_of_column = jnp.arange(cfg.ions_per_row) % 2
 
-    # 7) Gaps between adjacent ions
-    d = ions[:, 1:] - ions[:, :-1]  # [Y, C-1]
+    # 7-8) Two half-steps; only one parity moves in each, with the free
+    #      sites checked on the current positions
+    def half_step(x, parity):
+        d = x[:, 1:] - x[:, :-1]
+        right_free = jnp.concatenate([d > 1, (x[:, -1] < cfg.dim_x)[:, None]], axis=1)
+        left_free = jnp.concatenate([(x[:, 0] > 1)[:, None], d > 1], axis=1)
+        moving = (parity_of_column == parity)[None, :]
+        delta = ((go_right & right_free & moving).astype(jnp.int32)
+                 - (go_left & left_free & moving).astype(jnp.int32))
+        return x + delta
 
-    # right moves: internal vs last-column boundary
-    mr_internal = (rnd_right[:, :-1] <= right_prob_matrix[:, :-1]) & (d > 1)
-    mr_last = (rnd_right[:, -1] <= right_prob_matrix[:, -1]) & (ions[:, -1] < cfg.dim_x)
-    move_right = jnp.concatenate([mr_internal, mr_last[:, None]], axis=1)
-
-    # left moves: internal vs first-column boundary
-    ml_internal = (rnd_left[:, 1:] <= left_prob_matrix[:, 1:]) & (d > 1)
-    ml_first = (rnd_left[:, 0] <= left_prob_matrix[:, 0]) & (ions[:, 0] > 1)
-    move_left = jnp.concatenate([ml_first[:, None], ml_internal], axis=1)
-
-    # 8) Update positions
-    delta = move_right.astype(jnp.int8) - move_left.astype(jnp.int8)
-    new_ions = ions + delta.astype(jnp.int32)
+    new_ions = half_step(half_step(ions, first), 1 - first)
 
     new_state = State(key=key, ions=new_ions)
 
