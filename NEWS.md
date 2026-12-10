@@ -1,5 +1,15 @@
 # CupFlow news
 
+## 2.0.3 (2026-12-10)
+
+### Changes
+- The active layer is now 209 nm thick, the thickness of the measured device (profilometry), instead of 1000 nm.
+- The distance between neighbouring sites is no longer fixed at 5 nm but follows from the geometry, `d_hop = DEVICE_THICKNESS_NM / dimension_x`, so a rail always spans the device. With 200 sites this gives about 1.05 nm. The energy of a hop, `q * V_net * d_hop / t_device`, is then `q * V_net / dimension_x`: the voltage across one hop is the voltage across the device divided by the number of sites, so the steps of a rail add up to the applied voltage.
+- The results do not change: the paper used 5 nm hops on a 1000 nm layer, which also gives `V_net / 200` per hop. Only the geometry now matches the device.
+
+### Fix
+- The compiled engines (`numba`, `bulk`) read the thickness and the hop length as constants from `apply_voltage_difference.py`. Numba caches the compiled code and only recompiles when the file of the kernel changes, so a new value of these constants was silently ignored. The kernels now compute the energy of a hop from `dimension_x`, which they receive as an argument.
+
 ## 2.0.2 (2026-12-09)
 
 ### Fix

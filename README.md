@@ -120,7 +120,7 @@ and it prints the speed of each engine on your computer.
 
 ## Model in brief
 
-- Each rail has `dimension_x` sites, 5 nm apart, across a 1000 nm active layer. The rail is divided into 10 zones of equal length (sites 1-20, 21-40, ...).
+- Each rail has `dimension_x` sites spanning the 209 nm active layer, so neighbouring sites are 209 nm / `dimension_x` apart (about 1.05 nm for 200 sites) and the voltage across one hop is the device voltage divided by `dimension_x`. The rail is divided into 10 zones of equal length (sites 1-20, 21-40, ...).
 - The space charge in zone z is V_eff(z) = f (n(z−1) − n(z+1)), where n is the number of ions in a zone and f is `effective_voltage_difference_factor`. The net voltage is V − V_eff(z).
 - A hop across the voltage drop of one site costs ΔE = q V_net d_hop / t_device. With B = exp(−ΔE / k_B T) and the base probability P0 = 1 − e^(−0.1) per time step of τ/10, the hop probabilities are P← = P0 / (1 + B) and P→ = B P←. A positive voltage drives cations to the left electrode.
 - All ions move at the same time, using the positions at the start of the step. The first ion of a rail stops at site 1, and the last one at site `dimension_x`.

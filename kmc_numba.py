@@ -18,8 +18,10 @@ What changes is how the work is done:
 import numpy as np
 from numba import njit, prange
 
-from apply_voltage_difference import (KB_EV, HOP_DISTANCE_NM as HOP_NM,
-                                      DEVICE_THICKNESS_NM as THICKNESS_NM)
+from apply_voltage_difference import KB_EV, ION_CHARGE
+# Only physical constants are imported: Numba caches the compiled kernels and
+# would not notice a change in a constant of another file. The geometry
+# enters through dimension_x (d_hop / t_device = 1 / dimension_x).
 
 N_ZONES = 10   # zones used for the space charge and the hop probabilities
 N_BLOCKS = 64  # blocks of rails; fixed, so results do not depend on the number of threads
@@ -83,11 +85,12 @@ def _count_zones(X, zone_width):
 
 
 @njit(cache=True)
-def _probabilities(counts, voltage, factor, temperature, p0, eff, net, p_right, p_left):
+def _probabilities(counts, voltage, factor, temperature, p0, n_sites, eff, net, p_right, p_left):
     """Space-charge voltage and hop probabilities per zone, as in
     effective_voltage.py and apply_voltage_difference.py (float32 results).
     Args: counts (ions per zone), voltage (applied, V), factor (V per ion),
-    temperature (K), p0 (base hop probability); eff, net, p_right, p_left
+    temperature (K), p0 (base hop probability), n_sites (sites per rail,
+    so that d_hop / t_device = 1 / n_sites); eff, net, p_right, p_left
     are float32 arrays of length 10 filled in place."""
     n = counts.astype(np.float32)
     for z in range(N_ZONES):
@@ -98,7 +101,7 @@ def _probabilities(counts, voltage, factor, temperature, p0, eff, net, p_right, 
         else:
             eff[z] = np.float32((n[z - 1] - n[z + 1]) * factor)
         net[z] = np.float32(voltage) - eff[z]
-        gap = np.float32(net[z] * HOP_NM / THICKNESS_NM)
+        gap = np.float32(ION_CHARGE * net[z] / n_sites)   # q V_net d_hop / t_device
         boltz = np.float32(np.exp(-gap / (KB_EV * temperature)))
         p_left[z] = np.float32(p0 / (1.0 + boltz))
         p_right[z] = np.float32(boltz * p_left[z])
@@ -142,7 +145,7 @@ def run_steps(X, voltages, dimension_x, temperature, p0, factor, seed):
     for step in range(n_steps):
         for z in range(N_ZONES):
             counts_out[step, z] = counts[z]
-        _probabilities(counts, voltages[step], factor, temperature, p0,
+        _probabilities(counts, voltages[step], factor, temperature, p0, dimension_x,
                        eff[step], net[step], p_right[step], p_left[step])
         pr = p_right[step]
         pl = p_left[step]

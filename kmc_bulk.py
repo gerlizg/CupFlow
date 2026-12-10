@@ -73,7 +73,7 @@ def run_steps_bulk(rho, voltages, dimension_x, temperature, p0, factor, n_rails)
             counts[z] += rho[x] * n_rails
         for z in range(N_ZONES):
             counts_out[step, z] = counts[z]
-        _probabilities(counts, voltages[step], factor, temperature, p0,
+        _probabilities(counts, voltages[step], factor, temperature, p0, dimension_x,
                        eff[step], net[step], p_right[step], p_left[step])
 
         # probability that an ion on site x moves right or left this step

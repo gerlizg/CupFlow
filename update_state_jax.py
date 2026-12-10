@@ -40,8 +40,8 @@ def apply_voltage_difference_jax(config, voltage_difference_net):
     """
     # ---- constants (float32) ----
     ion_charge = jnp.float32(1.0)          # +e
-    salto_entre_copas = jnp.float32(5.0)   # nm
-    thickness_device = jnp.float32(1000.0) # nm
+    thickness_device = jnp.float32(209.0) # nm, as DEVICE_THICKNESS_NM
+    salto_entre_copas = thickness_device / jnp.float32(config.dim_x)  # hop distance (nm)
     kB = jnp.float32(8.6173e-5)            # eV/K
 
     # ---- inputs ----
