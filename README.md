@@ -12,9 +12,10 @@ Please cite this paper if you use CupFlow.
 
 ## What is new in version 2.0
 
-- **Faster on an ordinary computer.** A compiled engine (`device: numba`) runs on all CPU cores, about 30 times faster than version 1.0. A 300 s relaxation of the paper's device (4000 rails × 200 sites) takes about 1.5 minutes on a 12-core laptop instead of about 40.
+- **Faster on an ordinary computer.** A compiled engine (`device: numba`) runs on all CPU cores, about 30 times faster than version 1.0. A 300 s relaxation of the paper's device (4000 rails × 200 sites) takes about 1.5 minutes on a laptop instead of about 50 (see [Speed](#speed)).
 - **Bulk description** (`device: bulk`). As in the bulk mode of DAISY, the program can follow the average of the random draws instead of the draws themselves. It gives the noise-free curve in less than a second, whatever the number of rails.
 - **Same physics.** The default `cpu` engine is about twice as fast as before and gives exactly the numbers of the reference step `update_state.py`. The other engines agree with it statistically (see [Checks](#checks)). Version 2.0.1 fixes the zones used to count the ions and the wall at the last site, so that a uniform device stays uniform at zero voltage (see `NEWS.md`).
+- **Corrections since the paper.** Version 2.0.2 makes the polarisation of the relaxation experiment last `polarization_time` (it lasted a tenth of it), which changes the relaxation results. Version 2.0.3 uses the measured thickness of the active layer, 209 nm, with the hop length taken from it (the results do not change). Version 2.1.0 draws one random number per ion and step (right, left or stay) and moves neighbouring ions in separate half-steps, so that no two ions can share a site (the results change by less than 0.2 %). These corrections, and the results obtained with them, are discussed in the author's PhD thesis (Universitat de València, in preparation).
 - **Ready to run.** The repository now includes an example configuration with the parameters of the paper, the measured relaxation data, a list of requirements and a script that checks all engines.
 
 The full list of changes is in [NEWS.md](NEWS.md).
@@ -68,14 +69,30 @@ The parameters of each experiment are listed, with their units, in `user_configu
 
 ### Choosing an engine
 
-| `device` | What it does | Speed, 4000 rails × 200 sites (12-core laptop) | Results |
+| `device` | What it does | Speed, 4000 rails × 200 sites (10-core laptop) | Results |
 |---|---|---|---|
-| `cpu` (default) | NumPy, `update_state_fast.py` | 90–170 steps/s | exactly those of `update_state.py` |
-| `numba` | compiled loop on all CPU cores, `kmc_numba.py` | 1400–2300 steps/s | same statistics as `cpu`; different random numbers, reproducible for a given `seed` on any number of cores |
-| `bulk` | occupation probability of each site instead of single ions, `kmc_bulk.py` | about 3 × 10⁵ steps/s, independent of the number of rails | the noise-free mean of the stochastic runs, within 1 % |
+| `cpu` (default) | NumPy, `update_state_fast.py` | about 130 steps/s | exactly those of `update_state.py` |
+| `numba` | compiled loop on all CPU cores, `kmc_numba.py` | about 2000 steps/s | same statistics as `cpu`; different random numbers, reproducible for a given `seed` on any number of cores |
+| `bulk` | occupation probability of each site instead of single ions, `kmc_bulk.py` | about 5 × 10⁵ steps/s, independent of the number of rails | the noise-free mean of the stochastic runs, within 1 % |
 | `gpu` | JAX on a GPU, `update_state_jax.py` | see the paper | same statistics as `cpu` |
 
 A 300 s relaxation with τ = 16 ms has 187 500 steps.
+
+### Speed
+
+Time for one relaxation of the paper's device (4000 rails × 200 sites, 60 ions per rail): polarisation of 4 s at 5 V and 300 s of decay, 190 000 steps. Measured on a laptop with an Intel Core i7-1355U (10 cores).
+
+| Version | Engine | Time | Speed-up |
+|---|---|---|---|
+| 1.0 (paper) | NumPy | 49 min | 1 |
+| 2.0.0 | `cpu` | 26 min | 2 |
+| 2.0.0 | `numba` | 92 s | 32 |
+| 2.0.0 | `bulk` | 0.4 s | ~7000 |
+| 2.1.0 | `cpu` | 25 min | 2 |
+| 2.1.0 | `numba` | 92 s | 32 |
+| 2.1.0 | `bulk` | 0.4 s | ~8000 |
+
+The `gpu` engine was benchmarked in the paper: up to 17 times faster than the processor, with more than seven times less energy, for the largest systems.
 
 **When to use `bulk`.** The bulk description is the analogue of the bulk mode of DAISY. Instead of following each ion, it keeps the probability ρ(x) that site x of a rail is occupied. Since all rails behave in the same way on average, one array of `dimension_x` numbers describes the whole device. At each step, an ion on site x hops to the right with probability p→ (1 − ρ(x+1)) and to the left with probability p← (1 − ρ(x−1)), where p→ and p← are the hop probabilities of its zone, as in the stochastic engines. The number of rails still enters through the space charge, but it no longer affects the cost. Two things are lost. The curve has no noise, so the stochastic engines are still needed whenever the fluctuations matter, for instance to study the convergence with the number of rails. And neighbouring sites are treated as independent (mean field), which leaves a small systematic difference, below 1 % of the signal for the three experiments of the paper:
 
